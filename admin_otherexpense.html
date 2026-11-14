@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Saffron - Other Expenses</title>
-	<link rel="icon" type="image/x-icon" href="faviconlogo.ico">
+  <link rel="icon" type="image/x-icon" href="faviconlogo.ico">
   
   <!-- SECURITY CHECK: Redirect if not logged in -->
   <script>
@@ -70,7 +70,12 @@
     .btn { padding: 10px 18px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; transition: 0.2s; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
     .btn-primary { background: #f59e0b; color: #fff; }
     .btn-primary:hover { background: #d97706; }
+    .btn-primary:disabled { background: #fcd34d; cursor: not-allowed; }
+    .btn-success { background: #10b981; color: #fff; }
+    .btn-success:hover { background: #059669; }
     .btn-warning { background: #0284c7; color: #fff; padding: 4px 10px; font-size: 12px; }
+    .btn-dark { background: #1e293b; color: #fff; padding: 4px 10px; font-size: 12px; }
+    .btn-dark:hover { background: #0f172a; }
     .btn-danger { background: #ef4444; color: #fff; padding: 4px 10px; font-size: 12px; }
     .btn-secondary { background: #64748b; color: #fff; padding: 8px 14px; font-size: 13px; }
 
@@ -91,6 +96,43 @@
     .filter-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin-bottom: 15px; }
     .add-opt { font-weight: bold; color: #d97706; background-color: #fef3c7; }
     .total-display { margin-top: 10px; padding: 10px 12px; background: #fef3c7; border: 1px solid #fde047; border-radius: 6px; font-weight: 700; color: #92400e; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+
+    /* Market Expense Specific Section */
+    .market-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 15px; margin-top: 15px; }
+    .market-items-table { width: 100%; border-collapse: collapse; margin-top: 12px; background: #fff; }
+    .market-items-table th, .market-items-table td { border: 1px solid #e2e8f0; padding: 8px; font-size: 13px; }
+
+    /* POS THERMAL RECEIPT PRINT STYLING (Matched with admin_salesreport.html)[cite: 2] */
+    #pos-receipt-print { display: none; }
+    @media print {
+      @page {
+        size: auto;
+        margin: 5mm; 
+      }
+      body * { visibility: hidden; }
+
+      body.print-pos-mode #pos-receipt-print, 
+      body.print-pos-mode #pos-receipt-print * { 
+        visibility: visible; 
+      }
+      body.print-pos-mode #pos-receipt-print {
+        display: block !important; position: absolute; left: 0; top: 0; width: 72mm; margin: 0; padding: 4mm 2mm;
+        font-family: 'Courier New', Courier, monospace; color: #000; background: #fff;
+      }
+    }
+
+    .receipt-logo { max-width: 120px; max-height: 50px; margin: 0 auto 5px auto; display: block; filter: grayscale(100%); }
+    .receipt-title { font-size: 16px; font-weight: bold; text-align: center; text-transform: uppercase; }
+    .receipt-subtitle { font-size: 11px; text-align: center; margin-bottom: 5px; }
+    .receipt-divider { border-top: 1px dashed #000; margin: 5px 0; }
+    .receipt-info { font-size: 11px; line-height: 1.3; text-align: left; }
+    .receipt-table { width: 100%; border-collapse: collapse; margin: 5px 0; font-size: 11px; }
+    .receipt-table th { text-align: left; border-bottom: 1px dashed #000; padding-bottom: 3px; }
+    .receipt-table td { padding: 3px 0; vertical-align: top; }
+    .text-right { text-align: right; }
+    .receipt-totals { font-size: 11px; margin-top: 4px; line-height: 1.4; }
+    .receipt-totals .grand-total { font-size: 14px; font-weight: bold; border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 3px 0; margin-top: 3px; }
+    .receipt-footer { text-align: center; font-size: 10px; margin-top: 6px;}
   </style>
 </head>
 <body>
@@ -115,7 +157,7 @@
         <li><a href="admin_salesmanagement.html" class="nav-item">Employee Sales report</a></li>
         <li><a href="admin_salesreport.html" class="nav-item">Sales History & Report</a></li>
         <li><a href="admin_costreport.html" class="nav-item">Operating Cost Report</a></li>
-		  <li><a href="admin_onlinepayreport.html" class="nav-item">Online Payment & Bank</a></li>
+        <li><a href="admin_onlinepayreport.html" class="nav-item">Online Payment & Bank</a></li>
         <li><a href="admin_cashreserve.html" class="nav-item">Cash Reserve System</a></li>
         <li><a href="admin_pos.html" class="nav-item">POS System</a></li>
       </ul>
@@ -143,16 +185,20 @@
         <div class="form-grid">
           <div class="form-group">
             <label>Expense Type *</label>
-            <select id="exp-category" class="form-control" onchange="handleCategoryChange(this)" required>
-            </select>
+            <div style="display: flex; gap: 6px;">
+              <select id="exp-category" class="form-control" style="flex: 1;" onchange="handleCategoryChange(this)" required>
+              </select>
+              <button type="button" id="remove-cat-btn" class="btn btn-danger" style="display: none; padding: 8px 12px;" title="Remove Selected Expense Type" onclick="removeSelectedCategory()">🗑️</button>
+            </div>
           </div>
 
-          <div class="form-group">
+          <!-- Standard Expense Inputs -->
+          <div class="form-group" id="standard-title-group">
             <label>Description / Details *</label>
             <input type="text" id="exp-title" class="form-control" placeholder="e.g., Grocery purchase, Fan repair" required>
           </div>
 
-          <div class="form-group">
+          <div class="form-group" id="standard-amount-group">
             <label>Amount (BDT) *</label>
             <input type="number" step="0.01" id="exp-amount" class="form-control" placeholder="0.00" required>
           </div>
@@ -161,6 +207,62 @@
             <label>Date *</label>
             <input type="date" id="exp-date" class="form-control" required>
           </div>
+        </div>
+
+        <!-- MARKET EXPENSE SECTION (Shown when Market Expense is selected) -->
+        <div id="market-expense-section" class="market-box" style="display: none;">
+          <div style="font-weight: 700; color: #0f172a; margin-bottom: 10px; font-size: 14px;">🛒 Market Expense Items (Auto Syncs with Inventory)</div>
+          
+          <div class="form-grid" style="align-items: end;">
+            <div class="form-group">
+              <label>Select Inventory Item *</label>
+              <select id="market-item-select" class="form-control" onchange="handleMarketItemSelect(this)">
+                <option value="">-- Select Item --</option>
+              </select>
+            </div>
+
+            <!-- Standard Inventory Item Qty & Price -->
+            <div class="form-group" id="market-qty-group">
+              <label id="market-qty-label">Quantity</label>
+              <input type="number" step="any" id="market-item-qty" class="form-control" placeholder="0">
+            </div>
+
+            <!-- Extra Item Description Box -->
+            <div class="form-group" id="market-extra-desc-group" style="display: none;">
+              <label>Extra Item Description *</label>
+              <input type="text" id="market-extra-desc" class="form-control" placeholder="Enter item description">
+            </div>
+
+            <div class="form-group">
+              <label>Cost / Amount (BDT) *</label>
+              <input type="number" step="0.01" id="market-item-price" class="form-control" placeholder="0.00">
+            </div>
+
+            <div class="form-group">
+              <button type="button" class="btn btn-success" onclick="addMarketItemToList()">+ Add Item</button>
+            </div>
+          </div>
+
+          <!-- Added Market Items List -->
+          <table class="market-items-table">
+            <thead>
+              <tr>
+                <th>Item / Description</th>
+                <th>Quantity</th>
+                <th>Amount (BDT)</th>
+                <th style="width: 70px;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="market-items-tbody">
+              <tr><td colspan="4" style="text-align: center; color: #64748b;">No items added yet.</td></tr>
+            </tbody>
+            <tfoot>
+              <tr style="background: #fef3c7; font-weight: bold;">
+                <td colspan="2" style="text-align: right;">Total Market Expense:</td>
+                <td colspan="2" id="market-total-display">৳ 0.00</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
 
         <div style="margin-top: 15px; display: flex; gap: 10px;">
@@ -233,6 +335,9 @@
     </div>
   </div>
 
+  <!-- POS THERMAL RECEIPT PRINT CONTAINER -->
+  <div id="pos-receipt-print"></div>
+
   <script>
     function logoutAdmin() {
       if (confirm("Are you sure you want to log out?")) {
@@ -258,11 +363,13 @@
       onSnapshot, 
       doc, 
       setDoc,
+      updateDoc,
       deleteDoc,
       getDocs,
       query,
       where,
-      orderBy
+      increment,
+      serverTimestamp
     } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -288,6 +395,7 @@
 
     const categoriesRef = collection(db, "saffron", "mirpur10", "expense_categories");
     const expensesRef = collection(db, "saffron", "mirpur10", "other_expenses");
+    const inventoryRef = collection(db, "saffron", "mirpur10", "inventory");
 
     window.addEventListener('online', updateNetStatus);
     window.addEventListener('offline', updateNetStatus);
@@ -304,15 +412,49 @@
     }
 
     let defaultCategories = ["Market Expense", "Restaurant Service Cost"];
-    let customCategories = [];
+    let customCategoriesDocs = []; // stores { id, name }
+    let hiddenDefaultCategories = JSON.parse(localStorage.getItem('saffron_hidden_default_cats') || '[]');
     let rawExpensesList = [];
+    let inventoryItemsList = [];
+    let marketCart = [];
+
+    // 0. FETCH INVENTORY ITEMS FOR MARKET EXPENSE DROPDOWN
+    onSnapshot(inventoryRef, (snapshot) => {
+      inventoryItemsList = [];
+      snapshot.docs.forEach(docSnap => {
+        const data = docSnap.data();
+        if (!data.isDeleted && !docSnap.id.endsWith("-deleted")) {
+          inventoryItemsList.push({
+            id: docSnap.id,
+            name: data.name || "",
+            unit: data.unit || "Gram",
+            quantity: parseFloat(data.quantity) || 0,
+            totalCost: parseFloat(data.totalCost) || 0
+          });
+        }
+      });
+      renderMarketItemDropdown();
+    });
+
+    function renderMarketItemDropdown() {
+      const select = document.getElementById("market-item-select");
+      const currentVal = select.value;
+      select.innerHTML = `<option value="">-- Select Inventory Item --</option>`;
+      
+      inventoryItemsList.forEach(item => {
+        select.innerHTML += `<option value="${item.id}">${item.name} (Stock: ${item.quantity} ${item.unit})</option>`;
+      });
+
+      select.innerHTML += `<option value="__EXTRA_ITEM__" class="add-opt">+ Add Extra Item</option>`;
+      if (currentVal) select.value = currentVal;
+    }
 
     // 1. FETCH & MANAGE CATEGORIES
     onSnapshot(categoriesRef, (snapshot) => {
-      customCategories = [];
+      customCategoriesDocs = [];
       if (!snapshot.empty) {
         snapshot.docs.forEach(docSnap => {
-          customCategories.push(docSnap.data().name);
+          customCategoriesDocs.push({ id: docSnap.id, name: docSnap.data().name });
         });
       }
       renderCategoryDropdowns();
@@ -325,7 +467,9 @@
       const currentSelected = formSelect.value;
       const currentFilterSelected = filterSelect.value;
 
-      const allCategories = Array.from(new Set([...defaultCategories, ...customCategories]));
+      const activeDefaults = defaultCategories.filter(c => c === "Market Expense" || !hiddenDefaultCategories.includes(c));
+      const customNames = customCategoriesDocs.map(c => c.name);
+      const allCategories = Array.from(new Set(["Market Expense", ...activeDefaults, ...customNames]));
 
       formSelect.innerHTML = `<option value="">-- Select Expense Type --</option>`;
       allCategories.forEach(cat => {
@@ -338,17 +482,56 @@
         filterSelect.innerHTML += `<option value="${cat}">${cat}</option>`;
       });
 
-      if (currentSelected) formSelect.value = currentSelected;
+      if (currentSelected && allCategories.includes(currentSelected)) {
+        formSelect.value = currentSelected;
+      }
       if (currentFilterSelected) filterSelect.value = currentFilterSelected;
+
+      updateCategoryUIState(formSelect.value);
+    }
+
+    function updateCategoryUIState(selectedCat) {
+      const removeBtn = document.getElementById("remove-cat-btn");
+      const marketSection = document.getElementById("market-expense-section");
+      const stdTitleGroup = document.getElementById("standard-title-group");
+      const stdAmountGroup = document.getElementById("standard-amount-group");
+      const expTitleInput = document.getElementById("exp-title");
+      const expAmountInput = document.getElementById("exp-amount");
+
+      if (selectedCat && selectedCat !== "__ADD_NEW__" && selectedCat !== "Market Expense") {
+        removeBtn.style.display = "inline-flex";
+      } else {
+        removeBtn.style.display = "none";
+      }
+
+      if (selectedCat === "Market Expense") {
+        marketSection.style.display = "block";
+        stdTitleGroup.style.display = "none";
+        stdAmountGroup.style.display = "none";
+        expTitleInput.removeAttribute("required");
+        expAmountInput.removeAttribute("required");
+      } else {
+        marketSection.style.display = "none";
+        stdTitleGroup.style.display = "flex";
+        stdAmountGroup.style.display = "flex";
+        expTitleInput.setAttribute("required", "true");
+        expAmountInput.setAttribute("required", "true");
+      }
     }
 
     window.handleCategoryChange = async function(selectElem) {
-      if (selectElem.value === "__ADD_NEW__") {
+      const val = selectElem.value;
+      if (val === "__ADD_NEW__") {
         const newCatName = prompt("Enter new expense type name:");
         if (newCatName && newCatName.trim() !== "") {
           const cleanCatName = newCatName.trim();
           const catId = "cat_" + Date.now();
           
+          if (hiddenDefaultCategories.includes(cleanCatName)) {
+            hiddenDefaultCategories = hiddenDefaultCategories.filter(c => c !== cleanCatName);
+            localStorage.setItem('saffron_hidden_default_cats', JSON.stringify(hiddenDefaultCategories));
+          }
+
           try {
             await setDoc(doc(db, "saffron", "mirpur10", "expense_categories", catId), {
               id: catId,
@@ -359,28 +542,184 @@
             
             setTimeout(() => {
               selectElem.value = cleanCatName;
+              updateCategoryUIState(cleanCatName);
             }, 300);
           } catch (err) {
             alert("Error adding category: " + err.message);
             selectElem.value = "";
+            updateCategoryUIState("");
           }
         } else {
           selectElem.value = "";
+          updateCategoryUIState("");
+        }
+      } else {
+        updateCategoryUIState(val);
+      }
+    };
+
+    window.removeSelectedCategory = async function() {
+      const formSelect = document.getElementById("exp-category");
+      const selectedCat = formSelect.value;
+
+      if (!selectedCat || selectedCat === "Market Expense" || selectedCat === "__ADD_NEW__") {
+        return;
+      }
+
+      if (!confirm(`Are you sure you want to remove "${selectedCat}" from Expense Types?`)) {
+        return;
+      }
+
+      try {
+        const matchedDocs = customCategoriesDocs.filter(c => c.name === selectedCat);
+        for (const d of matchedDocs) {
+          await deleteDoc(doc(db, "saffron", "mirpur10", "expense_categories", d.id));
+        }
+
+        if (defaultCategories.includes(selectedCat) && !hiddenDefaultCategories.includes(selectedCat)) {
+          hiddenDefaultCategories.push(selectedCat);
+          localStorage.setItem('saffron_hidden_default_cats', JSON.stringify(hiddenDefaultCategories));
+        }
+
+        formSelect.value = "";
+        renderCategoryDropdowns();
+        alert(`"${selectedCat}" has been removed.`);
+      } catch (err) {
+        alert("Error removing category: " + err.message);
+      }
+    };
+
+    window.handleMarketItemSelect = function(selectElem) {
+      const val = selectElem.value;
+      const qtyGroup = document.getElementById("market-qty-group");
+      const qtyLabel = document.getElementById("market-qty-label");
+      const extraDescGroup = document.getElementById("market-extra-desc-group");
+
+      if (val === "__EXTRA_ITEM__") {
+        qtyGroup.style.display = "none";
+        extraDescGroup.style.display = "flex";
+        document.getElementById("market-extra-desc").focus();
+      } else {
+        qtyGroup.style.display = "flex";
+        extraDescGroup.style.display = "none";
+        const invItem = inventoryItemsList.find(i => i.id === val);
+        if (invItem) {
+          qtyLabel.innerText = `Quantity (${invItem.unit}) *`;
+        } else {
+          qtyLabel.innerText = "Quantity";
         }
       }
     };
 
-    function sanitizeForId(str) {
-      return str.toLowerCase().trim().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_");
+    window.addMarketItemToList = function() {
+      const select = document.getElementById("market-item-select");
+      const selectedVal = select.value;
+      const priceInput = document.getElementById("market-item-price");
+      const price = parseFloat(priceInput.value);
+
+      if (!selectedVal) {
+        alert("Please select an item from the dropdown!");
+        return;
+      }
+
+      if (isNaN(price) || price <= 0) {
+        alert("Please enter a valid amount (BDT)!");
+        return;
+      }
+
+      if (selectedVal === "__EXTRA_ITEM__") {
+        const desc = document.getElementById("market-extra-desc").value.trim();
+        if (!desc) {
+          alert("Please enter description for the extra item!");
+          return;
+        }
+        marketCart.push({
+          isExtra: true,
+          id: "extra_" + Date.now(),
+          name: desc,
+          quantity: 1,
+          unit: "-",
+          amount: price
+        });
+        document.getElementById("market-extra-desc").value = "";
+      } else {
+        const invItem = inventoryItemsList.find(i => i.id === selectedVal);
+        if (!invItem) return;
+
+        if (invItem.quantity < 0) {
+          alert(`⚠️ সতর্কতা: "${invItem.name}" আইটেমটি ইনভেন্টরিতে মাইনাস ফিগারে (${invItem.quantity} ${invItem.unit}) আছে! মাইনাস ফিগারে থাকা আইটেম এড করা যাবে না।`);
+          return;
+        }
+
+        const qty = parseFloat(document.getElementById("market-item-qty").value);
+        if (isNaN(qty) || qty <= 0) {
+          alert("Please enter a valid quantity!");
+          return;
+        }
+
+        marketCart.push({
+          isExtra: false,
+          id: invItem.id,
+          name: invItem.name,
+          quantity: qty,
+          unit: invItem.unit,
+          amount: price
+        });
+
+        document.getElementById("market-item-qty").value = "";
+      }
+
+      priceInput.value = "";
+      select.value = "";
+      handleMarketItemSelect(select);
+      renderMarketCartTable();
+    };
+
+    window.removeMarketCartItem = function(index) {
+      marketCart.splice(index, 1);
+      renderMarketCartTable();
+    };
+
+    function renderMarketCartTable() {
+      const tbody = document.getElementById("market-items-tbody");
+      const totalDisplay = document.getElementById("market-total-display");
+      tbody.innerHTML = "";
+
+      if (marketCart.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: #64748b;">No items added yet.</td></tr>`;
+        totalDisplay.innerText = "৳ 0.00";
+        return;
+      }
+
+      let total = 0;
+      marketCart.forEach((item, idx) => {
+        total += item.amount;
+        const qtyDisplay = item.isExtra ? "Extra Item" : `${item.quantity} ${item.unit}`;
+        tbody.innerHTML += `
+          <tr>
+            <td><strong>${item.name}</strong></td>
+            <td>${qtyDisplay}</td>
+            <td>৳ ${item.amount.toFixed(2)}</td>
+            <td><button type="button" class="btn btn-danger" onclick="removeMarketCartItem(${idx})">Remove</button></td>
+          </tr>
+        `;
+      });
+
+      totalDisplay.innerText = `৳ ${total.toFixed(2)}`;
     }
 
-    // 2. SAVE OR UPDATE EXPENSE TO FIREBASE
+    function sanitizeForId(str) {
+      return str.toLowerCase().trim().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+    }
+
+    // 2. SAVE OR UPDATE EXPENSE TO FIREBASE (WITH MULTIPLE CLICK PREVENTION)
     document.getElementById("expense-form").addEventListener("submit", async (e) => {
       e.preventDefault();
 
+      const saveBtn = document.getElementById("save-expense-btn");
+      if (saveBtn.disabled) return; // Prevent duplicate submissions
+
       const category = document.getElementById("exp-category").value;
-      const title = document.getElementById("exp-title").value.trim();
-      const amount = parseFloat(document.getElementById("exp-amount").value);
       const date = document.getElementById("exp-date").value;
       const editingId = document.getElementById("editing-expense-id").value;
 
@@ -389,29 +728,106 @@
         return;
       }
 
+      saveBtn.disabled = true;
+      saveBtn.innerText = "Saving...";
+
       const cleanCat = sanitizeForId(category);
-      const cleanTitle = sanitizeForId(title);
-      const docId = editingId || `${cleanCat}_${cleanTitle}_${Date.now()}`;
+      const docId = editingId || `${cleanCat}_${Date.now()}`;
 
       const existingItem = editingId ? rawExpensesList.find(item => item.id === editingId) : null;
       const createdAt = existingItem && existingItem.createdAt ? existingItem.createdAt : new Date().toISOString();
 
-      const expensePayload = {
-        id: docId,
-        category: category,
-        title: title,
-        amount: amount,
-        date: date,
-        createdAt: createdAt
-      };
-
       try {
-        await setDoc(doc(db, "saffron", "mirpur10", "other_expenses", docId), expensePayload);
-        alert(editingId ? "Data updated successfully!" : "Expense saved successfully!");
-        resetForm();
-        fetchFromServerByDate(); // Reload data after save
+        if (category === "Market Expense") {
+          if (marketCart.length === 0) {
+            alert("Please add at least one item to the Market Expense list!");
+            saveBtn.disabled = false;
+            saveBtn.innerText = "Save Expense Details";
+            return;
+          }
+
+          for (const mItem of marketCart) {
+            if (!mItem.isExtra) {
+              const currentInv = inventoryItemsList.find(i => i.id === mItem.id);
+              if (currentInv && currentInv.quantity < 0) {
+                alert(`⚠️ সতর্কতা: "${currentInv.name}" আইটেমটি ইনভেন্টরিতে মাইনাস ফিগারে (${currentInv.quantity} ${currentInv.unit}) আছে! এটি এড করা যাবে না।`);
+                saveBtn.disabled = false;
+                saveBtn.innerText = "Save Expense Details";
+                return;
+              }
+            }
+          }
+
+          const totalMarketAmount = marketCart.reduce((sum, item) => sum + item.amount, 0);
+          const summaryTitle = marketCart.map(m => m.isExtra ? `${m.name} (৳${m.amount})` : `${m.name} (${m.quantity} ${m.unit})`).join(", ");
+
+          const expensePayload = {
+            id: docId,
+            category: category,
+            title: summaryTitle,
+            amount: totalMarketAmount,
+            date: date,
+            marketItems: marketCart,
+            createdAt: createdAt
+          };
+
+          if (editingId && existingItem && Array.isArray(existingItem.marketItems)) {
+            for (const oldM of existingItem.marketItems) {
+              if (!oldM.isExtra && oldM.id) {
+                const invDocRef = doc(db, "saffron", "mirpur10", "inventory", oldM.id);
+                await updateDoc(invDocRef, {
+                  quantity: increment(-parseFloat(oldM.quantity)),
+                  totalCost: increment(-parseFloat(oldM.amount))
+                });
+              }
+            }
+          }
+
+          for (const mItem of marketCart) {
+            if (!mItem.isExtra && mItem.id) {
+              const currentInv = inventoryItemsList.find(i => i.id === mItem.id);
+              const oldQty = currentInv ? currentInv.quantity : 0;
+              const newQty = oldQty + mItem.quantity;
+
+              const invDocRef = doc(db, "saffron", "mirpur10", "inventory", mItem.id);
+              await updateDoc(invDocRef, {
+                quantity: increment(mItem.quantity),
+                totalCost: increment(mItem.amount),
+                lastPreviousStock: oldQty,
+                lastStockAfterUpdate: newQty,
+                updatedAt: serverTimestamp()
+              });
+            }
+          }
+
+          await setDoc(doc(db, "saffron", "mirpur10", "other_expenses", docId), expensePayload);
+          alert(editingId ? "Market expense & inventory updated successfully!" : "Market expense saved & inventory updated automatically!");
+          resetForm();
+          fetchFromServerByDate();
+
+        } else {
+          const title = document.getElementById("exp-title").value.trim();
+          const amount = parseFloat(document.getElementById("exp-amount").value);
+
+          const expensePayload = {
+            id: docId,
+            category: category,
+            title: title,
+            amount: amount,
+            date: date,
+            createdAt: createdAt
+          };
+
+          await setDoc(doc(db, "saffron", "mirpur10", "other_expenses", docId), expensePayload);
+          alert(editingId ? "Data updated successfully!" : "Expense saved successfully!");
+          resetForm();
+          fetchFromServerByDate();
+        }
       } catch (err) {
         alert("Error saving data: " + err.message);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.innerText = "Save Expense Details";
       }
     });
 
@@ -419,9 +835,14 @@
       document.getElementById("expense-form").reset();
       document.getElementById("editing-expense-id").value = "";
       document.getElementById("form-title").innerText = "Add New Expense";
-      document.getElementById("save-expense-btn").innerText = "Save Expense Details";
+      const saveBtn = document.getElementById("save-expense-btn");
+      saveBtn.disabled = false;
+      saveBtn.innerText = "Save Expense Details";
       document.getElementById("cancel-edit-btn").style.display = "none";
       document.getElementById('exp-date').valueAsDate = new Date();
+      marketCart = [];
+      renderMarketCartTable();
+      updateCategoryUIState("");
     };
 
     // 3. FETCH EXPENSES FROM SERVER BASED ON DATE RANGE FILTER
@@ -441,7 +862,6 @@
         } else if (toDate) {
           q = query(expensesRef, where("date", "<=", toDate));
         } else {
-          // Default to today only if no dates are selected
           const today = new Date().toISOString().split('T')[0];
           q = query(expensesRef, where("date", "==", today));
         }
@@ -455,12 +875,10 @@
         applyFilters();
       } catch (err) {
         console.error("Error fetching from server: ", err);
-        // Fallback to initial default snapshot data if query fails (e.g. missing index)
         applyFilters();
       }
     };
 
-    // Initial Load - fetch today's data from server on startup
     fetchFromServerByDate();
 
     // 4. FILTER AND RENDER EXPENSES IN TABLE
@@ -522,9 +940,10 @@
           <td>${formattedDateTime}</td>
           <td><strong>${item.category}</strong></td>
           <td>${item.title}</td>
-          <td>৳ ${item.amount.toFixed(2)}</td>
-          <td style="display: flex; gap: 4px;">
+          <td>৳ ${Number(item.amount).toFixed(2)}</td>
+          <td style="display: flex; gap: 4px; flex-wrap: wrap;">
             <button class="btn btn-warning" onclick="editExpense('${item.id}')">Edit</button>
+            <button class="btn btn-dark" onclick="printExpenseReceipt('${item.id}')">Print</button>
             <button class="btn btn-danger" onclick="deleteExpense('${item.id}')">Delete</button>
           </td>
         `;
@@ -534,16 +953,94 @@
       document.getElementById("filtered-total-amount").innerText = `৳ ${totalAmount.toFixed(2)}`;
     }
 
-    // 5. EDIT EXPENSE
+    // 5. PRINT EXPENSE POS RECEIPT (Matched with admin_salesreport.html POS রশিদ)[cite: 2]
+    window.printExpenseReceipt = function(expenseId) {
+      const item = rawExpensesList.find(e => e.id === expenseId);
+      if (!item) return alert("এক্সপেন্স তথ্য পাওয়া যায়নি!");
+
+      const printDiv = document.getElementById('pos-receipt-print');
+      let itemsHTML = '';
+
+      if (item.category === "Market Expense" && Array.isArray(item.marketItems) && item.marketItems.length > 0) {
+        item.marketItems.forEach(m => {
+          const qtyText = m.isExtra ? 'Extra Item' : `${m.quantity} ${m.unit}`;
+          itemsHTML += `
+            <tr>
+              <td>${m.name}<br><small>${qtyText}</small></td>
+              <td class="text-right">৳ ${Number(m.amount).toFixed(2)}</td>
+            </tr>
+          `;
+        });
+      } else {
+        itemsHTML += `
+          <tr>
+            <td>${item.title}<br><small>${item.category}</small></td>
+            <td class="text-right">৳ ${Number(item.amount).toFixed(2)}</td>
+          </tr>
+        `;
+      }
+
+      let formattedDateTime = item.date || "N/A";
+      if (item.createdAt) {
+        const dt = new Date(item.createdAt);
+        if (!isNaN(dt.getTime())) {
+          formattedDateTime = dt.toLocaleString();
+        }
+      }
+
+      printDiv.innerHTML = `
+        <img src="poslogo.png" class="receipt-logo" alt="Logo" onerror="this.style.display='none'">
+        <div class="receipt-title">SAFFRON</div>
+        <div class="receipt-subtitle">EXPENSE VOUCHER</div>
+        <div class="receipt-subtitle">Mirpur-10 Branch, Dhaka</div>
+        <div class="receipt-divider"></div>
+        <div class="receipt-info">
+          <div><strong>Doc ID:</strong> #${item.id}</div>
+          <div><strong>Date:</strong> ${formattedDateTime}</div>
+          <div><strong>Category:</strong> ${item.category}</div>
+        </div>
+        <div class="receipt-divider"></div>
+        <table class="receipt-table">
+          <thead>
+            <tr><th>Item / Description</th><th class="text-right">Amount</th></tr>
+          </thead>
+          <tbody>${itemsHTML}</tbody>
+        </table>
+        <div class="receipt-divider"></div>
+        <div class="receipt-totals">
+          <div class="receipt-totals grand-total">
+            <div style="display:flex; justify-content:space-between;"><span>TOTAL EXPENSE:</span><span>৳ ${Number(item.amount).toFixed(2)}</span></div>
+          </div>
+        </div>
+        <div class="receipt-divider"></div>
+        <div class="receipt-footer">
+          <p style="font-weight:bold;">Saffron Billing Management System</p>
+        </div>
+      `;
+
+      document.body.className = 'print-pos-mode';
+      window.print();
+      document.body.className = '';
+    };
+
+    // 6. EDIT EXPENSE
     window.editExpense = function(expenseId) {
       const item = rawExpensesList.find(e => e.id === expenseId);
       if (!item) return;
 
       document.getElementById("editing-expense-id").value = item.id;
       document.getElementById("exp-category").value = item.category;
-      document.getElementById("exp-title").value = item.title;
-      document.getElementById("exp-amount").value = item.amount;
       document.getElementById("exp-date").value = item.date;
+
+      updateCategoryUIState(item.category);
+
+      if (item.category === "Market Expense" && Array.isArray(item.marketItems)) {
+        marketCart = JSON.parse(JSON.stringify(item.marketItems));
+        renderMarketCartTable();
+      } else {
+        document.getElementById("exp-title").value = item.title;
+        document.getElementById("exp-amount").value = item.amount;
+      }
 
       document.getElementById("form-title").innerText = "Update Expense Details (" + item.id + ")";
       document.getElementById("save-expense-btn").innerText = "Save Expense Details";
@@ -553,10 +1050,23 @@
       if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    // 6. DELETE EXPENSE
+    // 7. DELETE EXPENSE
     window.deleteExpense = async function(expenseId) {
       if (confirm(`Are you sure you want to delete "${expenseId}"?`)) {
         try {
+          const item = rawExpensesList.find(e => e.id === expenseId);
+          if (item && item.category === "Market Expense" && Array.isArray(item.marketItems)) {
+            for (const mItem of item.marketItems) {
+              if (!mItem.isExtra && mItem.id) {
+                const invDocRef = doc(db, "saffron", "mirpur10", "inventory", mItem.id);
+                await updateDoc(invDocRef, {
+                  quantity: increment(-parseFloat(mItem.quantity)),
+                  totalCost: increment(-parseFloat(mItem.amount))
+                });
+              }
+            }
+          }
+
           await deleteDoc(doc(db, "saffron", "mirpur10", "other_expenses", expenseId));
           alert("Expense record deleted successfully.");
           fetchFromServerByDate();
