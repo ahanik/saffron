@@ -976,7 +976,19 @@
 
       let totalSalesWithoutVat = totalGrandSales - totalVat;
 
-      const presetText = document.getElementById("filter-date-preset").options[document.getElementById("filter-date-preset").selectedIndex].text;
+      const presetVal = document.getElementById("filter-date-preset").value;
+      let presetText = document.getElementById("filter-date-preset").options[document.getElementById("filter-date-preset").selectedIndex].text;
+      if (presetVal === 'custom') {
+        const sVal = document.getElementById("filter-start-date").value;
+        const eVal = document.getElementById("filter-end-date").value;
+        if (sVal && eVal) {
+          presetText += ` (${sVal} থেকে ${eVal})`;
+        } else if (sVal) {
+          presetText += ` (${sVal} থেকে)`;
+        } else if (eVal) {
+          presetText += ` (${eVal} পর্যন্ত)`;
+        }
+      }
       const cashierText = document.getElementById("filter-cashier").value;
       
       let rowsHTML = '';
@@ -1277,3 +1289,4 @@
   </script>
 </body>
 </html>
+```[cite: 7]
