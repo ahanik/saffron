@@ -181,7 +181,11 @@
         <div class="form-grid">
           <div class="form-group">
             <label>ইউজারের নাম *</label>
-            <input type="text" id="u-name" class="form-control" placeholder="পুরো নাম লিখুন" required>
+            <input type="text" id="u-name" class="form-control" placeholder="নাম লিখুন" required>
+          </div>
+          <div class="form-group">
+            <label>ফুল নাম (Full Name)</label>
+            <input type="text" id="u-fullname" class="form-control" placeholder="সম্পূর্ণ নাম লিখুন">
           </div>
           <div class="form-group">
             <label>ফোন নম্বর *</label>
@@ -524,7 +528,7 @@
     function generateDetailedAuditLog(prev, next) {
       const changes = [];
       const labels = {
-        name: "নাম", phone: "ফোন নম্বর", email: "ইমেইল", jobId: "জব আইডি",
+        name: "নাম", fullName: "ফুল নাম", phone: "ফোন নম্বর", email: "ইমেইল", jobId: "জব আইডি",
         nid: "NID/জন্মসনদ", fatherName: "পিতার নাম", motherName: "মাতার নাম",
         wifeName: "স্ত্রীর নাম", address: "বাসার ঠিকানা", guarantorName: "গ্যারান্টার নাম",
         guarantorPhone: "গ্যারান্টার ফোন", guarantorNid: "গ্যারান্টার NID",
@@ -638,6 +642,7 @@
       const updatedPayload = {
         id: docId,
         name: document.getElementById("u-name").value.trim(),
+        fullName: document.getElementById("u-fullname").value.trim(),
         phone: phone,
         email: document.getElementById("u-email").value.trim() || "N/A",
         jobId: document.getElementById("u-jobid").value.trim(),
@@ -831,6 +836,7 @@
         </div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 14px; margin-bottom: 15px;">
+          <div><strong>ফুল নাম:</strong> ${u.fullName || 'N/A'}</div>
           <div><strong>ইমেইল:</strong> ${u.email}</div>
           <div><strong>NID/জন্মসনদ:</strong> ${u.nid}</div>
           <div><strong>পিতার নাম:</strong> ${u.fatherName}</div>
@@ -881,6 +887,7 @@
 
       document.getElementById("editing-user-id").value = u.id;
       document.getElementById("u-name").value = u.name;
+      document.getElementById("u-fullname").value = u.fullName || "";
       document.getElementById("u-phone").value = u.phone;
       document.getElementById("u-email").value = u.email === "N/A" ? "" : u.email;
       document.getElementById("u-jobid").value = u.jobId;
@@ -946,6 +953,7 @@
 
         <div class="pdf-sec-heading">১. ব্যক্তিগত ও যোগাযোগের তথ্য</div>
         <div class="pdf-grid">
+          <div><strong>ফুল নাম:</strong> ${u.fullName || 'N/A'}</div>
           <div><strong>মোবাইল নম্বর:</strong> ${u.phone}</div>
           <div><strong>ইমেইল:</strong> ${u.email}</div>
           <div><strong>NID / জন্মসনদ:</strong> ${u.nid}</div>
