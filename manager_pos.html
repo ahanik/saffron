@@ -538,9 +538,6 @@
   <i class="fa fa-fw fa-home"></i> MAIN MENU
 </a>
 
-<a href="manager_posoffer.html" style="display: inline-block; background:#f59e0b; color:#fff; text-decoration: none; padding:6px 12px; border-radius:4px; cursor:pointer; font-weight:bold; font-size:12px; text-align: center;">
-  <i class="fa fa-fw fa-home"></i> POS OFFER SECTION
-</a>
 
 
       <button onclick="openCompletedOrdersModal()" style="background:#0284c7; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-weight:bold; font-size:12px;">
@@ -677,6 +674,28 @@
     </div>
   </div>
 
+  <!-- UPDATE REASON DROPDOWN MODAL -->
+  <div class="modal" id="update-reason-modal">
+    <div class="modal-content">
+      <div style="font-weight:bold; font-size:15px; color:#0f172a;">বিল আপডেট করার কারণ (Reason) আবশ্যিক সিলেক্ট করুন:</div>
+      <select id="update-reason-select" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; background:#fff;">
+        <option value="">-- কারণ সিলেক্ট করুন --</option>
+        <option value="ভুল আইটেম অর্ডার">ভুল আইটেম অর্ডার</option>
+        <option value="আইটেম পরিবর্তন">আইটেম পরিবর্তন</option>
+        <option value="অতিরিক্ত আইটেম যোগ করতে হবে">অতিরিক্ত আইটেম যোগ করা হয়েছে</option>
+        <option value="আইটেম বাদ দিতে হবে">আইটেম বাদ দেয়া হয়েছে</option>
+        <option value="আইটেমের ভ্যারিয়েন্ট পরিবর্তন">আইটেমের ভ্যারিয়েন্ট পরিবর্তন করা হয়েছে</option>
+        <option value="ভুল ডিসকাউন্ট প্রয়োগ">ডিসকাউন্ট প্রয়োগ বা সংশোধন করা হয়েছে</option>
+        <option value="সার্ভিস চার্জ সংশোধন">সার্ভিস চার্জ সংশোধন করা হয়েছে</option>
+        <option value="VAT সংশোধন">VAT সংশোধন করা হয়েছে</option>
+      </select>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+        <button onclick="cancelUpdateReasonModal()" style="background:#e2e8f0; color:#334155; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-weight:bold;">Cancel</button>
+        <button onclick="confirmUpdateReasonModal()" style="background:#0284c7; color:#fff; border:none; padding:8px 14px; border-radius:4px; cursor:pointer; font-weight:bold;">Confirm & Update</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PRINT RECEIPT SECTION -->
   <div id="print-section"></div>
 
@@ -725,6 +744,7 @@
     let isEditingCompletedOrder = false;
     let originalOrderCreatedBy = null;
     let originalCartItems = [];
+    let pendingUpdateReasonResolver = null;
 
     function loadUserInfo() {
       const nameElem = document.getElementById('user-display-name');
@@ -827,8 +847,8 @@
 
         snap.docs.forEach(docSnap => {
           const u = docSnap.data();
-          if (u.position !== "এডমিন/ওউনার" && u.position !== "ম্যানেজার") {
-            const label = `${u.name} + ${u.position} + ${u.jobId}`;
+          if (u.position === "ওয়েটার" && u.status !== "জব লেফট") {
+            const label = `${u.name} + ${u.jobId}`;
             const opt = document.createElement("option");
             opt.value = label;
             opt.innerText = label;
@@ -1102,6 +1122,39 @@
 
     window.closeModal = function(modalId) {
       document.getElementById(modalId).style.display = 'none';
+    }
+
+    window.cancelUpdateReasonModal = function() {
+      document.getElementById('update-reason-modal').style.display = 'none';
+      if (pendingUpdateReasonResolver) {
+        const resolve = pendingUpdateReasonResolver;
+        pendingUpdateReasonResolver = null;
+        resolve(null);
+      }
+    }
+
+    window.confirmUpdateReasonModal = function() {
+      const selectElem = document.getElementById('update-reason-select');
+      const selectedReason = selectElem.value.trim();
+      if (!selectedReason) {
+        alert("আপডেটের কারণ সিলেক্ট করা বাধ্যতামূলক!");
+        return;
+      }
+      document.getElementById('update-reason-modal').style.display = 'none';
+      if (pendingUpdateReasonResolver) {
+        const resolve = pendingUpdateReasonResolver;
+        pendingUpdateReasonResolver = null;
+        resolve(selectedReason);
+      }
+    }
+
+    function promptUpdateReasonDropdown() {
+      return new Promise((resolve) => {
+        pendingUpdateReasonResolver = resolve;
+        const selectElem = document.getElementById('update-reason-select');
+        selectElem.value = '';
+        document.getElementById('update-reason-modal').style.display = 'flex';
+      });
     }
 
     window.addToCart = function(itemName, price) {
@@ -1542,15 +1595,9 @@
 
       let updateReason = "";
       if(isEditingCompletedOrder) {
-        // আপডেট করার কারণ বাধ্যতামূলক (Mandatory) করা হয়েছে
-        while (!updateReason || updateReason.trim() === "") {
-          updateReason = prompt("বিল আপডেট করার কারণ (Reason) আবশ্যিক লিখুন:");
-          if (updateReason === null) {
-            return; // Cancel করলে অপারেশন বন্ধ হবে
-          }
-          if (updateReason.trim() === "") {
-            alert("আপডেটের কারণ লেখা বাধ্যতামূলক!");
-          }
+        updateReason = await promptUpdateReasonDropdown();
+        if (!updateReason) {
+          return;
         }
       }
 
@@ -1729,11 +1776,8 @@
         <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:14px;"><span>Grand Total:</span><span>${order.grandTotal} TK</span></div>
         <div style="display:flex; justify-content:space-between; margin-top:4px;"><span>Payment Method:</span><span>${order.paymentMethod}</span></div>
         <div class="offer-box">
-          <div class="offer-box-title">YOUR FEEDBACK IS VALUABLE TO US!</div>
-          <div>How was your experience?</div>
-          <div>____________________________________________________</div>
-          <div>____________________________________________________</div>
-          <div>Phone no: _________________________________________</div>
+          <div class="offer-box-title">Your feedback means a lot to us! We would truly appreciate it if you could take a moment to share your dining experience by leaving us a review on our Facebook page or Google Maps.</div>
+         
         </div>
         <div class="receipt-footer">
           <div>Thank you for dining with us!</div>
