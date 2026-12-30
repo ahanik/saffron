@@ -28,12 +28,17 @@
 
     .table-responsive { overflow-x: auto; margin-top: 15px; }
     table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
-    th, td { padding: 12px 15px; border-bottom: 1px solid #e2e8f0; }
+    th, td { padding: 12px 15px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
     th { background-color: #f8fafc; color: #475569; font-weight: 600; }
     tr:hover { background-color: #f1f5f9; }
     
     .badge-pending { background: #fef3c7; color: #b45309; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 12px; }
     .badge-known { background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 12px; }
+    .change-list { margin-top: 6px; padding-left: 16px; font-size: 12px; color: #334155; }
+    .change-list li { margin-bottom: 2px; }
+    .step-item { padding: 8px 10px; border-left: 3px solid #0284c7; background: #f8fafc; border-radius: 4px; margin-bottom: 8px; }
+    .step-item:last-child { margin-bottom: 0; }
+    .step-meta { font-size: 11px; color: #64748b; margin-bottom: 3px; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -127,28 +132,112 @@
     });
 
     const logsRef = collection(db, "saffron", "mirpur10", "pos_update_logs");
+    let groupedPendingMap = {};
+
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function renderChangesList(step) {
+      const changesArr = Array.isArray(step.changes) && step.changes.length > 0
+        ? step.changes
+        : (step.changeSummary ? String(step.changeSummary).split(' | ') : []);
+
+      if (changesArr.length === 0) return '';
+      const listHtml = changesArr.map(c => `<li>${escapeHtml(c)}</li>`).join('');
+      return `<ul class="change-list">${listHtml}</ul>`;
+    }
+
+    function groupLogsByOrderId(logs) {
+      const map = new Map();
+
+      logs.forEach(entry => {
+        const key = String(entry.orderId || entry.id);
+        if (!map.has(key)) {
+          map.set(key, {
+            orderId: entry.orderId,
+            docIds: [],
+            steps: []
+          });
+        }
+        const group = map.get(key);
+        group.docIds.push(entry.id);
+        group.steps.push(entry);
+      });
+
+      const groupedList = Array.from(map.values()).map(group => {
+        // প্রতি অর্ডারের আপডেটগুলো টাইম অনুযায়ী সিরিয়াল (#1, #2, ...) সাজানো
+        group.steps.sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
+        const latest = group.steps[group.steps.length - 1];
+        const staffSet = [...new Set(group.steps.map(s => s.updatedBy || 'Manager'))];
+
+        return {
+          orderId: group.orderId,
+          docIds: group.docIds,
+          steps: group.steps,
+          staffLabel: staffSet.join(', '),
+          table: latest.table,
+          grandTotal: latest.grandTotal,
+          latestTimestamp: latest.timestamp
+        };
+      });
+
+      // সর্বশেষ আপডেট হওয়া অর্ডার সবার উপরে
+      groupedList.sort((a, b) => new Date(b.latestTimestamp || 0) - new Date(a.latestTimestamp || 0));
+      return groupedList;
+    }
 
     onSnapshot(logsRef, (snapshot) => {
-      let pendingList = [];
-      let knownList = [];
+      let pendingRaw = [];
+      let knownRaw = [];
 
       if (!snapshot.empty) {
         snapshot.docs.forEach(docSnap => {
           const data = { id: docSnap.id, ...docSnap.data() };
           if (data.status === "Admin Known") {
-            knownList.push(data);
+            knownRaw.push(data);
           } else {
-            pendingList.push(data);
+            pendingRaw.push(data);
           }
         });
       }
 
-      pendingList.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-      knownList.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+      const pendingGrouped = groupLogsByOrderId(pendingRaw);
+      const knownGrouped = groupLogsByOrderId(knownRaw);
 
-      renderPendingLogs(pendingList);
-      renderKnownLogs(knownList);
+      groupedPendingMap = {};
+      pendingGrouped.forEach(g => {
+        groupedPendingMap[String(g.orderId)] = g.docIds;
+      });
+
+      renderPendingLogs(pendingGrouped);
+      renderKnownLogs(knownGrouped);
     });
+
+    function renderStepsHtml(steps) {
+      return steps.map((step, idx) => {
+        const timeStr = step.timestamp ? new Date(step.timestamp).toLocaleString() : 'N/A';
+        return `
+          <div class="step-item">
+            <div class="step-meta">Update #${idx + 1} • ${escapeHtml(timeStr)} • ${escapeHtml(step.updatedBy || 'Manager')}</div>
+            <div style="color: #b91c1c; font-weight:500;">${escapeHtml(step.reason || 'N/A')}</div>
+            ${renderChangesList(step)}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderTimesHtml(steps) {
+      return steps.map((step, idx) => {
+        const timeStr = step.timestamp ? new Date(step.timestamp).toLocaleString() : 'N/A';
+        return `<div style="margin-bottom:6px; font-size:12px;"><strong>#${idx + 1}:</strong> ${escapeHtml(timeStr)}</div>`;
+      }).join('');
+    }
 
     function renderPendingLogs(list) {
       const tbody = document.getElementById("pending-logs-tbody");
@@ -159,19 +248,22 @@
         return;
       }
 
-      list.forEach(item => {
-        const timeStr = item.timestamp ? new Date(item.timestamp).toLocaleString() : 'N/A';
+      list.forEach(group => {
+        const countBadge = group.steps.length > 1
+          ? `<div style="font-size:11px; color:#0284c7; font-weight:600; margin-top:2px;">(${group.steps.length} updates)</div>`
+          : '';
+
         tbody.innerHTML += `
           <tr>
-            <td><strong>#${item.orderId}</strong></td>
-            <td><span style="background: #e2e8f0; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 12px;">${item.updatedBy || 'Manager'}</span></td>
-            <td>${item.table}</td>
-            <td style="font-weight: bold; color: #0284c7;">৳ ${parseFloat(item.grandTotal || 0).toFixed(2)}</td>
-            <td style="color: #b91c1c; font-weight:500;">${item.reason || 'N/A'}</td>
-            <td>${timeStr}</td>
+            <td><strong>#${escapeHtml(group.orderId)}</strong>${countBadge}</td>
+            <td><span style="background: #e2e8f0; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 12px;">${escapeHtml(group.staffLabel || 'Manager')}</span></td>
+            <td>${escapeHtml(group.table)}</td>
+            <td style="font-weight: bold; color: #0284c7;">৳ ${parseFloat(group.grandTotal || 0).toFixed(2)}</td>
+            <td>${renderStepsHtml(group.steps)}</td>
+            <td>${renderTimesHtml(group.steps)}</td>
             <td><span class="badge-pending">⏳ Pending Admin OK</span></td>
             <td style="text-align: right;">
-              <button class="btn btn-success" onclick="markAsKnown('${item.id}')">✓ OK (Admin Known)</button>
+              <button class="btn btn-success" onclick="markAsKnown('${escapeHtml(group.orderId)}')">✓ OK (Admin Known)</button>
             </td>
           </tr>
         `;
@@ -187,28 +279,36 @@
         return;
       }
 
-      list.forEach(item => {
-        const timeStr = item.timestamp ? new Date(item.timestamp).toLocaleString() : 'N/A';
+      list.forEach(group => {
+        const countBadge = group.steps.length > 1
+          ? `<div style="font-size:11px; color:#15803d; font-weight:600; margin-top:2px;">(${group.steps.length} updates)</div>`
+          : '';
+
         tbody.innerHTML += `
           <tr>
-            <td><strong>#${item.orderId}</strong></td>
-            <td><span style="background: #e2e8f0; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 12px;">${item.updatedBy || 'Manager'}</span></td>
-            <td>${item.table}</td>
-            <td style="font-weight: bold; color: #0284c7;">৳ ${parseFloat(item.grandTotal || 0).toFixed(2)}</td>
-            <td>${item.reason || 'N/A'}</td>
-            <td>${timeStr}</td>
+            <td><strong>#${escapeHtml(group.orderId)}</strong>${countBadge}</td>
+            <td><span style="background: #e2e8f0; padding: 3px 8px; border-radius: 4px; font-weight: 600; font-size: 12px;">${escapeHtml(group.staffLabel || 'Manager')}</span></td>
+            <td>${escapeHtml(group.table)}</td>
+            <td style="font-weight: bold; color: #0284c7;">৳ ${parseFloat(group.grandTotal || 0).toFixed(2)}</td>
+            <td>${renderStepsHtml(group.steps)}</td>
+            <td>${renderTimesHtml(group.steps)}</td>
             <td><span class="badge-known">✓ Admin Known</span></td>
           </tr>
         `;
       });
     }
 
-    window.markAsKnown = async function(id) {
+    window.markAsKnown = async function(orderId) {
+      const docIds = groupedPendingMap[String(orderId)] || [orderId];
       if (confirm("আপনি কি নিশ্চিত যে এই আপডেটটি চেক করেছেন এবং এটি 'Admin Known' এ পাঠাতে চান?")) {
         try {
-          await updateDoc(doc(db, "saffron", "mirpur10", "pos_update_logs", id), {
-            status: "Admin Known"
-          });
+          await Promise.all(
+            docIds.map(id =>
+              updateDoc(doc(db, "saffron", "mirpur10", "pos_update_logs", id), {
+                status: "Admin Known"
+              })
+            )
+          );
           alert("সফলভাবে 'Admin Known' সেকশনে স্থানান্তরিত হয়েছে!");
         } catch (err) {
           alert("এরর: " + err.message);
