@@ -744,6 +744,7 @@
     let isEditingCompletedOrder = false;
     let originalOrderCreatedBy = null;
     let originalCartItems = [];
+    let originalCompletedOrderSnapshot = null;
     let pendingUpdateReasonResolver = null;
 
     function loadUserInfo() {
@@ -1018,6 +1019,66 @@
       localStorage.setItem('saffron_inventory_cache', JSON.stringify(cachedInventory));
     }
 
+    function buildOrderUpdateChanges(prevOrder, nextOrder) {
+      const changes = [];
+      const prevItems = Array.isArray(prevOrder?.items) ? prevOrder.items : [];
+      const nextItems = Array.isArray(nextOrder?.items) ? nextOrder.items : [];
+
+      const prevMap = new Map();
+      prevItems.forEach(item => {
+        const key = item.name;
+        const existing = prevMap.get(key);
+        prevMap.set(key, existing ? { ...existing, qty: Number(existing.qty || 0) + Number(item.qty || 0) } : { ...item, qty: Number(item.qty || 0) });
+      });
+
+      const nextMap = new Map();
+      nextItems.forEach(item => {
+        const key = item.name;
+        const existing = nextMap.get(key);
+        nextMap.set(key, existing ? { ...existing, qty: Number(existing.qty || 0) + Number(item.qty || 0) } : { ...item, qty: Number(item.qty || 0) });
+      });
+
+      nextMap.forEach((nextItem, name) => {
+        if (!prevMap.has(name)) {
+          changes.push(`+ যোগ করা হয়েছে: ${name} (x${nextItem.qty})`);
+        } else {
+          const oldQty = Number(prevMap.get(name).qty || 0);
+          const newQty = Number(nextItem.qty || 0);
+          if (oldQty !== newQty) {
+            changes.push(`~ কোয়ান্টিটি আপডেট: ${name} (x${oldQty} → x${newQty})`);
+          }
+        }
+      });
+
+      prevMap.forEach((prevItem, name) => {
+        if (!nextMap.has(name)) {
+          changes.push(`- বাদ দেওয়া হয়েছে: ${name} (x${prevItem.qty})`);
+        }
+      });
+
+      const prevCoupon = prevOrder?.appliedCoupon || prevOrder?.coupon || '';
+      const nextCoupon = nextOrder?.appliedCoupon || nextOrder?.coupon || '';
+      if (prevCoupon !== nextCoupon) {
+        changes.push(`কুপন পরিবর্তন: "${prevCoupon || 'None'}" → "${nextCoupon || 'None'}"`);
+      }
+
+      const prevManualDisc = Number(prevOrder?.manualDiscount || 0);
+      const nextManualDisc = Number(nextOrder?.manualDiscount || 0);
+      const prevManualType = prevOrder?.manualDiscountType || 'TK';
+      const nextManualType = nextOrder?.manualDiscountType || 'TK';
+      if (prevManualDisc !== nextManualDisc || prevManualType !== nextManualType) {
+        changes.push(`ম্যানুয়াল ডিসকাউন্ট: ${prevManualDisc} ${prevManualType} → ${nextManualDisc} ${nextManualType}`);
+      }
+
+      const prevDiscAmt = Number(prevOrder?.discountAmount || 0);
+      const nextDiscAmt = Number(nextOrder?.discountAmount || 0);
+      if (prevDiscAmt !== nextDiscAmt) {
+        changes.push(`মোট ডিসকাউন্ট: ${prevDiscAmt.toFixed(1)} TK → ${nextDiscAmt.toFixed(1)} TK`);
+      }
+
+      return changes;
+    }
+
     function renderTableDropdown() {
       const select = document.getElementById('table-select');
       const currentVal = select.value;
@@ -1179,6 +1240,7 @@
       isEditingCompletedOrder = false;
       originalOrderCreatedBy = null;
       originalCartItems = [];
+      originalCompletedOrderSnapshot = null;
 
       document.getElementById('table-select').value = '';
       document.getElementById('waiter-select').value = '';
@@ -1430,6 +1492,7 @@
       isEditingCompletedOrder = true;
       originalOrderCreatedBy = order.createdBy || order.completedBy || 'Cashier';
       originalCartItems = JSON.parse(JSON.stringify(order.items || []));
+      originalCompletedOrderSnapshot = JSON.parse(JSON.stringify(order));
 
       document.getElementById('active-order-id').innerText = orderId;
       document.getElementById('update-indicator').style.display = 'inline';
@@ -1635,11 +1698,14 @@
       // যদি completed order এডিট করা হয়, তবে অ্যাডমিনের দেখার জন্য আলাদা আপডেট লগ কালেকশনে সেভ হবে
       if (isEditingCompletedOrder) {
         const logId = `log_${Date.now()}`;
+        const changesList = buildOrderUpdateChanges(originalCompletedOrderSnapshot, orderData);
         const updateLogPayload = {
           id: logId,
           orderId: orderId,
           updatedBy: currentUser,
           reason: updateReason,
+          changes: changesList,
+          changeSummary: changesList.length > 0 ? changesList.join(' | ') : 'কোনো আইটেম বা ডিসকাউন্ট পরিবর্তন হয়নি',
           table: selectedTable,
           grandTotal: orderData.grandTotal,
           timestamp: new Date().toISOString(),
