@@ -26,6 +26,14 @@
     .btn-success { background: #16a34a; color: #fff; }
     .btn-success:hover { background: #15803d; }
 
+    .known-filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .known-filter-bar label { font-size: 13px; font-weight: 600; color: #475569; }
+    .known-filter-bar input[type="date"] { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; color: #0f172a; }
+    .btn-filter { background: #0f172a; color: #fff; }
+    .btn-filter:hover { background: #1e293b; }
+    .btn-reset { background: #e2e8f0; color: #334155; }
+    .btn-reset:hover { background: #cbd5e1; }
+
     .table-responsive { overflow-x: auto; margin-top: 15px; }
     table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
     th, td { padding: 12px 15px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
@@ -81,6 +89,14 @@
     <!-- ADMIN KNOWN LOGS HISTORY -->
     <div class="card" style="border-top: 4px solid #16a34a;">
       <div class="section-header">Admin Known Logs (Reviewed History)</div>
+      <div class="known-filter-bar">
+        <label for="known-from-date">From:</label>
+        <input type="date" id="known-from-date">
+        <label for="known-to-date">To:</label>
+        <input type="date" id="known-to-date">
+        <button type="button" class="btn btn-filter" onclick="applyKnownDateFilter()">Filter</button>
+        <button type="button" class="btn btn-reset" onclick="resetKnownDateToToday()">Today</button>
+      </div>
       <div class="table-responsive">
         <table>
           <thead>
@@ -133,6 +149,63 @@
 
     const logsRef = collection(db, "saffron", "mirpur10", "pos_update_logs");
     let groupedPendingMap = {};
+    let latestKnownRaw = [];
+
+    function getTodayDateString() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function initKnownDateInputs() {
+      const today = getTodayDateString();
+      const fromInput = document.getElementById("known-from-date");
+      const toInput = document.getElementById("known-to-date");
+      if (fromInput && !fromInput.value) fromInput.value = today;
+      if (toInput && !toInput.value) toInput.value = today;
+    }
+
+    function filterKnownLogsByDateRange(rawLogs) {
+      const fromVal = document.getElementById("known-from-date")?.value || "";
+      const toVal = document.getElementById("known-to-date")?.value || "";
+
+      const startDateStr = fromVal || toVal || getTodayDateString();
+      const endDateStr = toVal || fromVal || startDateStr;
+
+      const startMs = new Date(`${startDateStr}T00:00:00`).getTime();
+      const endMs = new Date(`${endDateStr}T23:59:59.999`).getTime();
+
+      return rawLogs.filter(entry => {
+        if (!entry.timestamp) return false;
+        const ts = new Date(entry.timestamp).getTime();
+        if (Number.isNaN(ts)) return false;
+        return ts >= startMs && ts <= endMs;
+      });
+    }
+
+    window.applyKnownDateFilter = function() {
+      const fromInput = document.getElementById("known-from-date");
+      const toInput = document.getElementById("known-to-date");
+      if (fromInput.value && toInput.value && fromInput.value > toInput.value) {
+        const temp = fromInput.value;
+        fromInput.value = toInput.value;
+        toInput.value = temp;
+      }
+      const filteredKnown = filterKnownLogsByDateRange(latestKnownRaw);
+      renderKnownLogs(groupLogsByOrderId(filteredKnown));
+    };
+
+    window.resetKnownDateToToday = function() {
+      const today = getTodayDateString();
+      document.getElementById("known-from-date").value = today;
+      document.getElementById("known-to-date").value = today;
+      const filteredKnown = filterKnownLogsByDateRange(latestKnownRaw);
+      renderKnownLogs(groupLogsByOrderId(filteredKnown));
+    };
+
+    initKnownDateInputs();
 
     function escapeHtml(text) {
       return String(text || '')
@@ -207,8 +280,11 @@
         });
       }
 
+      latestKnownRaw = knownRaw;
+
       const pendingGrouped = groupLogsByOrderId(pendingRaw);
-      const knownGrouped = groupLogsByOrderId(knownRaw);
+      const filteredKnownRaw = filterKnownLogsByDateRange(knownRaw);
+      const knownGrouped = groupLogsByOrderId(filteredKnownRaw);
 
       groupedPendingMap = {};
       pendingGrouped.forEach(g => {
